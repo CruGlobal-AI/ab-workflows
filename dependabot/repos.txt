@@ -1,0 +1,35 @@
+# Repos that get the standard dependabot.yml from render.sh.
+# Format: <repo> <render.sh flags...>
+# --npm when the repo has a root package.json, --actions when it has workflows.
+
+ab_runtime --npm --actions
+ab-cli --npm --actions
+ab-utils --npm --actions
+ab-install-action --npm --actions
+ab-code-developer --npm --actions
+ab_demo --npm --actions
+ab_platform_web --npm --actions
+appbuilder_platform_pwa --npm --actions
+appbuilder_platform_service --npm --actions
+plugin_ABDesigner --npm --actions
+ab_migration_manager --npm --actions
+ab_service_api_sails --npm --actions
+ab_service_appbuilder --npm --actions
+ab_service_bot_manager --npm --actions
+ab_service_custom_reports --npm --actions
+ab_service_definition_manager --npm --actions
+ab_service_file_processor --npm --actions
+ab_service_log_manager --npm --actions
+ab_service_notification_email --npm --actions
+ab_service_process_manager --npm --actions
+ab_service_relay --npm --actions
+ab_service_tenant_manager --npm --actions
+ab_service_user_manager --npm --actions
+ab_service_web --npm --actions
+
+# no root package.json
+ab-workflows --actions
+appbuilder_class_core --actions
+ab_service_db --actions
+kitchensink_app --actions
+service-cli --actions
