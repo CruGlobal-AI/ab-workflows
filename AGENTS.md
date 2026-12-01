@@ -16,3 +16,8 @@ Shared reusable GitHub Actions workflows for the CruGlobal-AI AppBuilder (AB) st
   Speedups: background image pre-pull from ab_runtime `version.json`, cache of `~/.npm` + Cypress binary +
   `node_modules/.cache`, readiness wait instead of sleeps, `timeout_minutes`, `cancel_in_progress`.
   With no inputs it behaves as before (folder `AppBuilder`, port 80, `test:e2e:app`).
+
+## Dependabot policy
+- `dependabot/render.sh` is the one source for every AB repo's `.github/dependabot.yml`. Don't hand-edit those files in the repos.
+- To change the policy: edit `render.sh`, run `dependabot/sync.sh` (dry run), then `dependabot/sync.sh --apply`. Add new repos to `dependabot/repos.txt`.
+- Keep `@digiserve/ab-utils` out of groups and cooldown: `dependabot-merge.yml` auto-merges any Dependabot PR that contains it.
