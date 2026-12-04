@@ -71,7 +71,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
     concurrency:
-      group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ matrix.branch }}
+      # Key on the ref under test. A repository_dispatch caller (e.g. ab_service_web updates)
+      # always has github.ref = default branch, so keying on that made each new update cancel
+      # the tests of the one before it. For PRs and pushes inputs.ref defaults to github.ref.
+      group: e2e-${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number || github.ref }}-${{ matrix.branch }}
       cancel-in-progress: ${{ inputs.cancel_in_progress }}
     strategy:
       fail-fast: false
