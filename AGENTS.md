@@ -16,6 +16,10 @@ Shared reusable GitHub Actions workflows for the CruGlobal-AI AppBuilder (AB) st
   Speedups: background image pre-pull from ab_runtime `version.json`, cache of `~/.npm` + Cypress binary +
   `node_modules/.cache`, readiness wait instead of sleeps, `timeout_minutes`, `cancel_in_progress`.
   With no inputs it behaves as before (folder `AppBuilder`, port 80, `test:e2e:app`).
+- `.github/actions/match-branch`: on an open PR, finds a branch with the PR's branch name in other repos and
+  outputs `refs` (JSON `{repo: branch}`). `cypress-e2e-tests.yml` uses it for `kitchensink_app` when
+  `kitchensink_ref` is empty; class_core's E2E uses it for `ab_platform_web`, `appbuilder_platform_service`
+  and `kitchensink_app`. Skips pushes, merged PRs and shared names (master, main, develop, v2, importOnly).
 
 ## Dependabot policy
 - `dependabot/render.sh` is the one source for every AB repo's `.github/dependabot.yml`. Don't hand-edit those files in the repos.
