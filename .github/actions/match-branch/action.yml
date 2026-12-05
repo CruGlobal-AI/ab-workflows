@@ -1,0 +1,52 @@
+name: Match branch across repos
+description: >
+  For a PR, look for a branch with the same name as the PR branch in other repos. Lets a change
+  that spans repos (class_core + ab_platform_web + platform_service + kitchensink_app, ...) be
+  tested together before any of it merges: push the same branch name everywhere.
+  Outputs `refs`, a JSON object {repo: branch}. A repo without a match is left out, so
+  `fromJSON(steps.<id>.outputs.refs).<repo>` is empty and checkout uses the default branch.
+  Only matches on open PR events, never on pushes or merged PRs, and never for shared branch
+  names (master, main, develop, v2, importOnly).
+inputs:
+  repos:
+    description: Space separated repo names in this org (all public)
+    required: true
+  branch:
+    description: Branch name to look for. Empty = the PR head branch.
+    required: false
+    default: ""
+outputs:
+  refs:
+    description: 'JSON object of matched repos, e.g. {"ab_platform_web":"my-branch"}'
+    value: ${{ steps.match.outputs.refs }}
+  branch:
+    description: The branch name that was looked for (empty if matching was skipped)
+    value: ${{ steps.match.outputs.branch }}
+runs:
+  using: composite
+  steps:
+    - id: match
+      shell: bash
+      env:
+        OWNER: ${{ github.repository_owner }}
+        REPOS: ${{ inputs.repos }}
+        BRANCH: ${{ inputs.branch || (github.event_name == 'pull_request' && github.event.action != 'closed' && github.head_ref) || '' }}
+      run: |
+        set -uo pipefail
+        refs='{}'
+        case "$BRANCH" in
+          ""|master|main|develop|v2|importOnly)
+            echo "No branch to match (\"$BRANCH\"), using default branches"
+            BRANCH="" ;;
+          *)
+            for repo in $REPOS; do
+              if git ls-remote --exit-code --heads "https://github.com/$OWNER/$repo.git" "refs/heads/$BRANCH" >/dev/null 2>&1; then
+                echo "::notice::$repo: using branch $BRANCH"
+                refs=$(jq -c --arg r "$repo" --arg b "$BRANCH" '. + {($r): $b}' <<<"$refs")
+              else
+                echo "$repo: no branch $BRANCH, using default"
+              fi
+            done ;;
+        esac
+        echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+        echo "refs=$refs" >> "$GITHUB_OUTPUT"

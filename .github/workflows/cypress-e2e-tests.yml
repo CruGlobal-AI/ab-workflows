@@ -49,7 +49,7 @@ on:
         type: string
         default: ""
       kitchensink_ref:
-        description: kitchensink_app ref to test with (kitchensink_app passes its own ref). Empty = default branch.
+        description: kitchensink_app ref to test with (kitchensink_app passes its own ref). Empty = a kitchensink_app branch with the PR's branch name if one exists, else the default branch.
         type: string
         default: ""
       timeout_minutes:
@@ -173,11 +173,19 @@ jobs:
             ${{ steps.prep.outputs.checkout_path }}/node_modules/.cache
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
+      # A PR branch with the same name in kitchensink_app is used when kitchensink_ref is empty,
+      # so spec updates for a UI change can be tested before they merge.
+      - name: Match kitchen-sink branch
+        id: match
+        uses: CruGlobal-AI/ab-workflows/.github/actions/match-branch@main
+        with:
+          repos: kitchensink_app
+
       - name: Check out kitchen-sink tests
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/kitchensink_app
-          ref: ${{ inputs.kitchensink_ref }}
+          ref: ${{ inputs.kitchensink_ref || fromJSON(steps.match.outputs.refs).kitchensink_app || '' }}
           path: ${{ inputs.folder }}/test/e2e/cypress/e2e/kitchensink_app
 
       - name: Save Logs
