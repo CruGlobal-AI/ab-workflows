@@ -124,5 +124,7 @@ jobs:
           sbom: ${{ steps.platforms.outputs.release == 'true' }}
           provenance: ${{ steps.platforms.outputs.release == 'true' }}
           # Layer cache in the GitHub Actions cache, one scope per image.
+          # ignore-error: a cache write can be refused (eg a release run from a closed PR has no
+          # writable cache scope). The cache only saves time, so don't fail the build over it.
           cache-from: type=gha,scope=${{ steps.image_name.outputs.name }}
-          cache-to: type=gha,mode=max,scope=${{ steps.image_name.outputs.name }}
+          cache-to: type=gha,mode=max,scope=${{ steps.image_name.outputs.name }},ignore-error=true
