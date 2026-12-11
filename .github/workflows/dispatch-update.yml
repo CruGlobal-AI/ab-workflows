@@ -23,6 +23,10 @@ on:
         description: GitHub App ID (or clientID) for auth
         required: true
         type: string
+      service:
+        description: Service name sent to the target (its key in ab_runtime version.json). Default is the repo name without the ab_service_ prefix.
+        required: false
+        type: string
     secrets:
       app_secret:
         description: GitHub App client secret for auth
@@ -45,8 +49,11 @@ jobs:
       - name: Get name
         id: get-name
         uses: actions/github-script@v9
+        env:
+          SERVICE: ${{ inputs.service }}
         with:
           script: |
+            if (process.env.SERVICE) return process.env.SERVICE;
             const name = context.payload.repository.name;
             const match = name.match(/ab_service_(.+)/);
             return match?.[1] ?? name
