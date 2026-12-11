@@ -7,6 +7,8 @@ name: Cypress E2E Tests
 #   - Caches ~/.npm, the Cypress binary and node_modules/.cache (webpack / babel).
 #   - Waits for the stack with a readiness check instead of a fixed sleep.
 #   - Cancels older runs of the same PR, and has a job timeout.
+#   - With build_web, a pull_request run tests only the first web_branches entry (develop).
+#     Pushes, dispatches and manual runs still test every entry.
 #
 # Defaults keep the old behavior for service repos (folder AppBuilder, port 80, test:e2e:app).
 on:
@@ -41,7 +43,7 @@ on:
         type: boolean
         default: false
       web_branches:
-        description: JSON list of {branch, webpack} for the ab_service_web matrix (only used with build_web)
+        description: JSON list of {branch, webpack} for the ab_service_web matrix (only used with build_web). On pull_request only the first entry runs.
         type: string
         default: '[{"branch":"develop","webpack":"dev"},{"branch":"master","webpack":"update"}]'
       app_id:
@@ -79,7 +81,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.build_web && inputs.web_branches || '[{"branch":"","webpack":""}]') }}
+        # github.event_name is the caller's event. On a PR, run only the first web branch,
+        # so a PR does not pay for 2 builds and 2 stacks.
+        include: ${{ fromJSON(inputs.build_web && (github.event_name == 'pull_request' && format('[{0}]', toJSON(fromJSON(inputs.web_branches)[0])) || inputs.web_branches) || '[{"branch":"","webpack":""}]') }}
     env:
       CYPRESS_RESPONSE_TIMEOUT: 200000
       CYPRESS_DEFAULT_COMMAND_TIMEOUT: 30000
@@ -91,6 +95,12 @@ jobs:
         uses: CruGlobal-AI/ab-workflows/.github/actions/prepull-images@main
         with:
           runtime: ${{ inputs.runtime }}
+
+      # Same major Node as the service images (service-cli base is Node 24).
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Prepare
         id: prep
@@ -113,7 +123,8 @@ jobs:
             ~/.npm
             ~/.cache/Cypress
             ${{ steps.prep.outputs.checkout_path }}/node_modules/.cache
-          key: ab-e2e-${{ runner.os }}-${{ steps.prepull.outputs.runtime_lock }}-${{ hashFiles(format('{0}/package-lock.json', steps.prep.outputs.checkout_path)) }}-${{ matrix.webpack }}
+            ${{ steps.prep.outputs.checkout_path }}/.webpack-cache
+          key: ab-e2e-${{ runner.os }}-${{ steps.prepull.outputs.runtime_lock }}-${{ hashFiles(format('{0}/package-lock.json', steps.prep.outputs.checkout_path)) }}-${{ matrix.webpack }}-${{ hashFiles(format('{0}/webpack*.*js', steps.prep.outputs.checkout_path), format('{0}/webpack/**', steps.prep.outputs.checkout_path)) }}
           restore-keys: |
             ab-e2e-${{ runner.os }}-${{ steps.prepull.outputs.runtime_lock }}-
             ab-e2e-${{ runner.os }}-
@@ -138,9 +149,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token || github.token }}
           ref: ${{ matrix.branch }}
 
-      - name: npm i
+      # Every build_web repo (platform web, PWA, ABDesigner) commits a package-lock.json.
+      - name: npm ci
         if: inputs.build_web
-        run: npm i --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: ${{ steps.prep.outputs.checkout_path }}
 
       - name: Webpack (${{ matrix.webpack }})
@@ -162,7 +174,8 @@ jobs:
           runtime: ${{ inputs.runtime }}
           repository: ${{ inputs.build_web && format('{0}/ab_service_web', github.repository_owner) || github.repository }}
 
-      # Save right after install (npm deps + Cypress binary are in place), so a failing test run still saves.
+      # Save after the webpack build and install (npm deps, Cypress binary and webpack cache are
+      # all in place), but before tests, so a failing test run still saves.
       - name: Save dependency cache
         if: steps.deps-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -171,6 +184,7 @@ jobs:
             ~/.npm
             ~/.cache/Cypress
             ${{ steps.prep.outputs.checkout_path }}/node_modules/.cache
+            ${{ steps.prep.outputs.checkout_path }}/.webpack-cache
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       # A PR branch with the same name in kitchensink_app is used when kitchensink_ref is empty,
@@ -188,10 +202,9 @@ jobs:
           ref: ${{ inputs.kitchensink_ref || fromJSON(steps.match.outputs.refs).kitchensink_app || '' }}
           path: ${{ inputs.folder }}/test/e2e/cypress/e2e/kitchensink_app
 
+      # Runs in the background for the rest of the job. The log file is uploaded on failure.
       - name: Save Logs
-        run: |
-          npm install pm2@latest -g --prefer-offline --no-audit --no-fund
-          pm2 start ./logs.js -- --toFile logs/ABServices.log
+        run: nohup node ./logs.js --toFile logs/ABServices.log > /dev/null 2>&1 &
         working-directory: ${{ inputs.folder }}
 
       # ab-install-action only deploys the stack for ab_service_* repos. Deploy it here otherwise,
