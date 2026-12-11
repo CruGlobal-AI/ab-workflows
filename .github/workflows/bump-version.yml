@@ -31,9 +31,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # Install only semver, outside the repo. A plain `npm i semver` installed the whole
+      # dependency tree and also changed package.json / package-lock.json.
       - name: Install semver package
-        # use f to get past knex/objection peer conflict
-        run: npm i semver -f
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/semver" semver@7
 
       - name: Increment the Runtime Version
         uses: actions/github-script@v9
@@ -44,7 +45,7 @@ jobs:
         with:
           result-encoding: string
           script: |
-            const semver = require('semver');
+            const semver = require(`${process.env.RUNNER_TEMP}/semver/node_modules/semver`);
             const type = process.env.TYPE;
             const build = process.env.BUILD;
             const output = [];

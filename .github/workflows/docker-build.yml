@@ -1,6 +1,11 @@
 name: Docker Build and Push
 # Builds a docker image and pushes it to GHCR (ghcr.io/<owner>/<image>).
 # Caller job needs: permissions: { contents: read, packages: write }
+#
+# Platforms: prod runs on amd64. arm64 is only for dev machines (Apple Silicon), so by default
+# arm64 is built only for release builds. A release build is one whose tags include "master" or
+# "develop", the moving tags devs pull. Every other build (custom, test) is amd64 only.
+# Release builds also get an SBOM and provenance. Pass `platforms` to choose by hand.
 on:
   workflow_call:
     inputs:
@@ -20,6 +25,11 @@ on:
         description: Image name override (default is derived from the repo name, eg ab_service_user_manager -> ab-user-manager)
         required: false
         type: string
+      platforms:
+        description: Platforms to build, eg "linux/amd64,linux/arm64". Empty = amd64 + arm64 for release builds (tags include master or develop), amd64 only otherwise.
+        required: false
+        type: string
+        default: ""
 jobs:
   build:
     name: Docker Build and Push
@@ -45,6 +55,29 @@ jobs:
             IMAGE="ab-${NAME//_/-}"
           fi
           echo "image=ghcr.io/${OWNER,,}/${IMAGE}" >> $GITHUB_OUTPUT
+          echo "name=${IMAGE}" >> $GITHUB_OUTPUT
+
+      - name: Pick platforms
+        id: platforms
+        shell: bash
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          release=false
+          if [[ ",${TAGS// /}," =~ ,(master|develop), ]]; then
+            release=true
+          fi
+          if [[ -z "$PLATFORMS" ]]; then
+            if [[ "$release" == true ]]; then
+              PLATFORMS="linux/amd64,linux/arm64"
+            else
+              PLATFORMS="linux/amd64"
+            fi
+          fi
+          echo "Release build: $release, platforms: $PLATFORMS"
+          echo "release=$release" >> $GITHUB_OUTPUT
+          echo "platforms=$PLATFORMS" >> $GITHUB_OUTPUT
 
       - name: Generate Docker Tags
         id: generate_tags
@@ -64,7 +97,9 @@ jobs:
           ref: ${{ inputs.branch }}
           submodules: recursive
 
+      # QEMU is only needed to build for another CPU (arm64 on an amd64 runner).
       - name: Set up QEMU
+        if: contains(steps.platforms.outputs.platforms, 'arm64')
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
@@ -82,9 +117,12 @@ jobs:
         with:
           context: .
           push: true
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ steps.platforms.outputs.platforms }}
           build-args: BRANCH=${{ inputs.base_tag }}
           tags: ${{ steps.generate_tags.outputs.full_tags }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          sbom: true
-          provenance: true
+          sbom: ${{ steps.platforms.outputs.release == 'true' }}
+          provenance: ${{ steps.platforms.outputs.release == 'true' }}
+          # Layer cache in the GitHub Actions cache, one scope per image.
+          cache-from: type=gha,scope=${{ steps.image_name.outputs.name }}
+          cache-to: type=gha,mode=max,scope=${{ steps.image_name.outputs.name }}
